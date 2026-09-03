@@ -1,37 +1,57 @@
-import React, { useState, useEffect } from 'react';
+import React, { useEffect } from 'react';
 import { Layout } from '../components/Layout';
-import { 
-  Lightbulb, 
-  Target, 
-  ShieldCheck, 
-  ArrowRight,
-  TrendingDown,
-  TrendingUp,
-  Zap,
-  CheckCircle2
+import { ToastContainer } from '../components/Toast';
+import { LoadingSkeleton, ChartSkeleton } from '../components/LoadingSkeleton';
+import { useApi } from '../hooks/useApi';
+import { useToast } from '../hooks/useToast';
+import {
+  Lightbulb, Target, ShieldCheck, ArrowRight,
+  TrendingDown, TrendingUp, Zap, CheckCircle2, AlertTriangle
 } from 'lucide-react';
-import { getInsights } from '../services/api';
 import { cn } from '../utils/utils';
+import { getInsights } from '../services/api';
 
 export default function Insights() {
-  const [insights, setInsights] = useState({ anomalies: [], recommendations: [] });
-  const [loading, setLoading] = useState(true);
+  const { data: insights, loading, error, execute } = useApi(getInsights);
+  const { toasts, addToast, removeToast } = useToast();
 
   useEffect(() => {
-    async function fetchData() {
-      try {
-        const data = await getInsights();
-        setInsights(data);
-      } catch (error) {
-        console.error("Failed to fetch insights", error);
-      } finally {
-        setLoading(false);
-      }
-    }
-    fetchData();
+    execute().catch((err) => addToast(err.friendlyMessage || 'Failed to load insights'));
   }, []);
 
-  if (loading) return <div className="flex h-screen items-center justify-center">Loading insights...</div>;
+  if (loading) {
+    return (
+      <Layout title="Operational Intelligence">
+        <div className="grid grid-cols-1 gap-6 md:grid-cols-3">
+          <LoadingSkeleton className="h-64" count={3} />
+        </div>
+        <div className="mt-8 grid grid-cols-1 gap-8 lg:grid-cols-2">
+          <ChartSkeleton height={300} />
+          <ChartSkeleton height={300} />
+        </div>
+      </Layout>
+    );
+  }
+
+  if (error && !insights) {
+    return (
+      <Layout title="Operational Intelligence">
+        <div className="flex flex-col items-center justify-center py-20 text-center">
+          <AlertTriangle className="h-12 w-12 text-rose-500 mb-4" />
+          <h2 className="text-xl font-bold text-zinc-900 mb-2">Failed to load insights</h2>
+          <p className="text-sm text-zinc-500 mb-6">{error}</p>
+          <button
+            onClick={() => execute()}
+            className="rounded-lg bg-zinc-900 px-6 py-2.5 text-sm font-medium text-white hover:bg-zinc-800"
+          >
+            Retry
+          </button>
+        </div>
+      </Layout>
+    );
+  }
+
+  const { anomalies = [], recommendations = [] } = insights || {};
 
   return (
     <Layout title="Operational Intelligence">
@@ -41,39 +61,43 @@ export default function Insights() {
             <Zap className="h-5 w-5 text-amber-500 fill-amber-500" />
             <h2 className="text-xl font-bold text-zinc-900">Recommended Actions</h2>
           </div>
-          <div className="grid grid-cols-1 gap-6 md:grid-cols-3">
-            {insights.recommendations.map((rec) => (
-              <div key={rec.id} className="group relative rounded-xl border bg-white p-6 shadow-sm transition-all hover:border-blue-200 hover:shadow-md">
-                <div className="flex items-start justify-between">
-                  <div className={cn(
-                    "rounded-lg p-2.5",
-                    rec.category === 'staffing' ? "bg-blue-50 text-blue-600" :
-                    rec.category === 'inventory' ? "bg-rose-50 text-rose-600" :
-                    "bg-emerald-50 text-emerald-600"
-                  )}>
-                    {rec.category === 'staffing' ? <TrendingDown className="h-5 w-5" /> :
-                     rec.category === 'inventory' ? <ShieldCheck className="h-5 w-5" /> :
-                     <TrendingUp className="h-5 w-5" />}
+          {recommendations.length === 0 ? (
+            <p className="text-sm text-zinc-500">No recommendations available.</p>
+          ) : (
+            <div className="grid grid-cols-1 gap-6 md:grid-cols-3">
+              {recommendations.map((rec) => (
+                <div key={rec.id} className="group relative rounded-xl border bg-white p-6 shadow-sm transition-all hover:border-blue-200 hover:shadow-md">
+                  <div className="flex items-start justify-between">
+                    <div className={cn(
+                      'rounded-lg p-2.5',
+                      rec.category === 'staffing' ? 'bg-blue-50 text-blue-600' :
+                      rec.category === 'inventory' ? 'bg-rose-50 text-rose-600' :
+                      'bg-emerald-50 text-emerald-600',
+                    )}>
+                      {rec.category === 'staffing' ? <TrendingDown className="h-5 w-5" /> :
+                       rec.category === 'inventory' ? <ShieldCheck className="h-5 w-5" /> :
+                       <TrendingUp className="h-5 w-5" />}
+                    </div>
+                    <span className={cn(
+                      'text-[10px] font-bold uppercase tracking-widest',
+                      rec.priority === 'high' ? 'text-rose-600' : 'text-amber-600',
+                    )}>
+                      {rec.priority} Priority
+                    </span>
                   </div>
-                  <span className={cn(
-                    "text-[10px] font-bold uppercase tracking-widest",
-                    rec.priority === 'high' ? "text-rose-600" : "text-amber-600"
-                  )}>
-                    {rec.priority} Priority
-                  </span>
+                  <h3 className="mt-4 font-bold text-zinc-900">{rec.action}</h3>
+                  <p className="mt-1 text-sm text-zinc-500">{rec.store}</p>
+                  <div className="mt-4 flex items-center gap-2 rounded-lg bg-slate-50 px-3 py-2 text-xs font-medium text-zinc-600">
+                    <Target className="h-3.5 w-3.5" />
+                    Impact: {rec.impact}
+                  </div>
+                  <button className="mt-6 flex w-full items-center justify-center gap-2 rounded-lg border border-zinc-200 py-2 text-sm font-semibold text-zinc-700 transition-colors group-hover:bg-zinc-900 group-hover:text-white">
+                    Execute Action <ArrowRight className="h-4 w-4" />
+                  </button>
                 </div>
-                <h3 className="mt-4 font-bold text-zinc-900">{rec.action}</h3>
-                <p className="mt-1 text-sm text-zinc-500">{rec.store}</p>
-                <div className="mt-4 flex items-center gap-2 rounded-lg bg-slate-50 px-3 py-2 text-xs font-medium text-zinc-600">
-                  <Target className="h-3.5 w-3.5" />
-                  Impact: {rec.impact}
-                </div>
-                <button className="mt-6 flex w-full items-center justify-center gap-2 rounded-lg border border-zinc-200 py-2 text-sm font-semibold text-zinc-700 transition-colors group-hover:bg-zinc-900 group-hover:text-white">
-                  Execute Action <ArrowRight className="h-4 w-4" />
-                </button>
-              </div>
-            ))}
-          </div>
+              ))}
+            </div>
+          )}
         </section>
 
         <section className="grid grid-cols-1 gap-8 lg:grid-cols-2">
@@ -86,7 +110,7 @@ export default function Insights() {
               <div className="flex items-center justify-between border-b pb-4">
                 <div>
                   <p className="text-sm font-medium text-zinc-900">Over-scheduling on Tuesdays</p>
-                  <p className="text-xs text-zinc-500">Dallas Uptown • $450 leakage / week</p>
+                  <p className="text-xs text-zinc-500">Dallas Uptown &bull; $450 leakage / week</p>
                 </div>
                 <div className="h-2 w-24 rounded-full bg-slate-100 overflow-hidden">
                   <div className="h-full bg-rose-500 w-[75%]" />
@@ -95,7 +119,7 @@ export default function Insights() {
               <div className="flex items-center justify-between border-b pb-4">
                 <div>
                   <p className="text-sm font-medium text-zinc-900">Prep-time overlap</p>
-                  <p className="text-xs text-zinc-500">Houston Galleria • $220 leakage / week</p>
+                  <p className="text-xs text-zinc-500">Houston Galleria &bull; $220 leakage / week</p>
                 </div>
                 <div className="h-2 w-24 rounded-full bg-slate-100 overflow-hidden">
                   <div className="h-full bg-amber-500 w-[45%]" />
@@ -104,7 +128,7 @@ export default function Insights() {
               <div className="flex items-center justify-between">
                 <div>
                   <p className="text-sm font-medium text-zinc-900">Overtime usage spike</p>
-                  <p className="text-xs text-zinc-500">Austin Downtown • $180 leakage / week</p>
+                  <p className="text-xs text-zinc-500">Austin Downtown &bull; $180 leakage / week</p>
                 </div>
                 <div className="h-2 w-24 rounded-full bg-slate-100 overflow-hidden">
                   <div className="h-full bg-emerald-500 w-[20%]" />
@@ -150,6 +174,8 @@ export default function Insights() {
           </div>
         </section>
       </div>
+
+      <ToastContainer toasts={toasts} onRemove={removeToast} />
     </Layout>
   );
 }
